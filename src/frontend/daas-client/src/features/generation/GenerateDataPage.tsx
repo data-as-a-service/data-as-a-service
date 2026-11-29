@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { schemaApi, type Schema } from '../../app/api';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/States';
-import { fieldTypeName } from '../schemas/schemaFieldTypes';
+import { SchemaFields } from '../schemas/SchemaFields';
 
 type Props = { initialSchemaId: string; onBrowseSchemas: () => void };
 
@@ -47,7 +47,7 @@ export function GenerateDataPage({ initialSchemaId, onBrowseSchemas }: Props) {
         <form className="generation-form" onSubmit={event => void generate(event)}>
           <label className="input-label" htmlFor="schema-select">Schema</label>
           <select id="schema-select" className="select-input full-width" value={schemaId} onChange={event => { setSchemaId(event.target.value); setRecords(null); }} required>{schemas.map(schema => <option key={schema.id} value={schema.id}>{schema.name}</option>)}</select>
-          {selected && <div className="selected-schema-summary"><strong>{selected.fields.length} fields</strong><span>{selected.fields.map(field => `${field.fieldName} · ${fieldTypeName(field.fieldType)}`).join('  /  ')}</span></div>}
+          {selected && <div className="selected-schema-summary"><strong>Schema fields</strong><SchemaFields fields={selected.fields} /></div>}
           <label className="input-label" htmlFor="record-count">Number of records</label>
           <div className="count-control"><button type="button" aria-label="Decrease record count" disabled={count <= 1} onClick={() => setCount(value => Math.max(1, value - 1))}>−</button><input id="record-count" type="number" min="1" value={count} onChange={event => setCount(Math.max(1, Number(event.target.value) || 1))} /><button type="button" aria-label="Increase record count" onClick={() => setCount(value => value + 1)}>＋</button></div>
           <p className="helper-text">Enter the number of records to generate.</p>

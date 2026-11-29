@@ -25,3 +25,16 @@
   grid-template-columns: minmax(0, 1fr) minmax(62px, 35%) 24px;
 }
 .object-fields .add-field { margin: 0; }
+
+.schema-fields {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.schema-fields .schema-fields {
+  margin-inline-start: 10px;
+  border-inline-start: 2px solid var(--line);
+}
+.schema-fields .field-row { gap: 8px; overflow-wrap: anywhere; }
+.schema-fields .type-pill { flex-shrink: 0; }
+.modal:has(.schema-fields) { max-height: 90dvh; overflow-y: auto; }
