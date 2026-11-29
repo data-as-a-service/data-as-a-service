@@ -6,3 +6,22 @@
 .api-connection .environment-dot{background:#96a2b2;box-shadow:0 0 0 3px #eef1f5}.api-connection-connected .environment-dot{background:#19ad8c;box-shadow:0 0 0 3px #e6f7f2}.api-connection-unavailable{color:#a54945}.api-connection-unavailable .environment-dot{background:#cf625c;box-shadow:0 0 0 3px #faeceb}
 @media(max-width:950px){.sidebar{width:205px}.main-area{margin-left:205px}.content-area{padding:32px 24px 24px}.topbar{padding:0 24px}.schema-layout,.generation-layout,.link-layout{grid-template-columns:1fr}.create-panel{order:0}.list-panel{order:1}.generation-form-panel{order:0}.results-panel{min-height:360px}.footer{padding-inline:24px}}
 @media(max-width:620px){.sidebar{position:sticky;top:0;inset:auto;width:100%;height:auto;padding:10px 14px;border-right:0;border-bottom:1px solid var(--line);flex-direction:row;align-items:center;gap:14px}.brand{padding:0;font-size:14px;gap:7px}.brand-mark{width:28px;height:28px}.brand-sub,.nav-label,.sidebar-bottom{display:none}.sidebar nav{display:flex;margin-left:auto}.nav-item{padding:9px 10px;font-size:11px;gap:6px}.nav-icon{font-size:14px}.main-area{margin-left:0;min-height:calc(100vh - 49px)}.topbar{height:47px;padding:0 16px}.topbar-right{font-size:9px}.content-area{padding:27px 15px 20px}.page-heading{align-items:flex-start;gap:10px}.page-heading h1{font-size:23px}.page-description{max-width:260px;line-height:1.5}.count-pill,.status-pill{margin-top:15px;white-space:nowrap;font-size:9px}.panel{padding:15px}.schema-card{align-items:flex-start;flex-direction:column}.schema-actions{align-self:stretch}.schema-actions .button{flex:1}.field-editor{grid-template-columns:minmax(80px,1fr) 104px 24px}.footer{padding:14px 15px;font-size:8px}.modal{padding:17px}.breadcrumb{font-size:10px}}
+
+.object-fields {
+  min-width: 0;
+  margin: 6px 0 2px;
+  padding: 4px 0 0 7px;
+  border: 0;
+  border-left: 2px solid var(--line);
+}
+.object-fields legend {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 0 4px;
+  color: var(--muted);
+  font: 600 10px var(--mono);
+}
+.object-fields .field-editor {
+  grid-template-columns: minmax(0, 1fr) minmax(62px, 35%) 24px;
+}
+.object-fields .add-field { margin: 0; }

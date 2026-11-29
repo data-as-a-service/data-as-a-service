@@ -1,33 +1,28 @@
 import { useState, type FormEvent } from 'react';
-import { schemaApi, type SchemaField } from '../../app/api';
+import { schemaApi } from '../../app/api';
 import { ErrorState } from '../../shared/States';
-import { GENERATABLE_FIELD_TYPES } from './schemaFieldTypes';
+import { blankField, prepareFields, SchemaFieldEditor } from './SchemaFieldEditor';
 
 type Props = { onCreated: () => Promise<void> };
 
 export function CreateSchemaForm({ onCreated }: Props) {
   const [name, setName] = useState('');
-  const [fields, setFields] = useState<Pick<SchemaField, 'fieldName' | 'fieldType'>[]>([{ fieldName: '', fieldType: 0 }]);
+  const [fields, setFields] = useState(() => [blankField()]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  function updateField(index: number, change: Partial<Pick<SchemaField, 'fieldName' | 'fieldType'>>) {
-    setFields(current => current.map((field, i) => i === index ? { ...field, ...change } : field));
-  }
-
   async function submit(event: FormEvent) {
     event.preventDefault();
     const cleanedName = name.trim();
-    const cleanedFields = fields.map(field => ({ ...field, fieldName: field.fieldName.trim() }));
-    if (!cleanedName || cleanedFields.some(field => !field.fieldName)) {
-      setError('Add a schema name and a name for every field.');
+    if (!cleanedName) {
+      setError('Add a schema name.');
       return;
     }
     setSaving(true); setError(''); setSuccess('');
     try {
-      const result = await schemaApi.create({ name: cleanedName, fields: cleanedFields });
-      setName(''); setFields([{ fieldName: '', fieldType: 0 }]);
+      const result = await schemaApi.create({ name: cleanedName, fields: prepareFields(fields) });
+      setName(''); setFields([blankField()]);
       setSuccess(`Schema created (${result.id}).`);
       await onCreated();
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not create schema.'); }
@@ -38,13 +33,8 @@ export function CreateSchemaForm({ onCreated }: Props) {
     {error && <ErrorState>{error}</ErrorState>}{success && <div className="notice success-notice" role="status">{success}</div>}
     <label className="input-label" htmlFor="schema-name">Schema name</label>
     <input id="schema-name" className="text-input" value={name} onChange={event => setName(event.target.value)} placeholder="e.g. Customer profile" maxLength={120} required />
-    <div className="fields-heading"><span className="input-label">Fields</span><span className="muted">{fields.length} added</span></div>
-    <div className="field-editor-list">{fields.map((field, index) => <div className="field-editor" key={index}>
-      <input className="text-input" aria-label={`Field ${index + 1} name`} value={field.fieldName} onChange={event => updateField(index, { fieldName: event.target.value })} placeholder="Field name" maxLength={120} required />
-      <select className="select-input" aria-label={`Field ${index + 1} type`} value={field.fieldType} onChange={event => updateField(index, { fieldType: Number(event.target.value) })}>{GENERATABLE_FIELD_TYPES.map(type => <option key={type.value} value={type.value}>{type.label}</option>)}</select>
-      <button type="button" className="icon-button remove-field" aria-label={`Remove field ${index + 1}`} disabled={fields.length === 1} onClick={() => setFields(current => current.filter((_, i) => i !== index))}>×</button>
-    </div>)}</div>
-    <button type="button" className="add-field" onClick={() => setFields(current => [...current, { fieldName: '', fieldType: 0 }])}><span>＋</span> Add field</button>
+    <div className="fields-heading"><span className="input-label">Fields</span></div>
+    <SchemaFieldEditor fields={fields} onChange={setFields} />
     <button className="button button-primary create-submit" disabled={saving}>{saving ? 'Creating…' : 'Create schema'} <span aria-hidden="true">→</span></button>
   </form>;
 }

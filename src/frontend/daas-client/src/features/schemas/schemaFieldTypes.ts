@@ -1,3 +1,6 @@
+export const OBJECT_TYPE = 20;
+export const MAX_OBJECT_DEPTH = 8;
+
 export const GENERATABLE_FIELD_TYPES = [
   { label: 'Integer', value: 0 },
   { label: 'Float', value: 1 },
@@ -7,6 +10,7 @@ export const GENERATABLE_FIELD_TYPES = [
   { label: 'GUID', value: 5 },
   { label: 'Date', value: 6 },
   { label: 'Double', value: 7 },
+  { label: 'Object', value: OBJECT_TYPE },
 ] as const;
 
 const fieldTypeNames = new Map<number, string>(
