@@ -35,9 +35,63 @@ jobs:
           path: TestResults/**/*.trx
           if-no-files-found: ignore
 
+  nested-workflow:
+    name: Nested schema workflow
+    runs-on: windows-2022
+    timeout-minutes: 15
+    env:
+      DAAS_TEST_URL: http://127.0.0.1:5279
+      ConnectionStrings__DefaultConnection: 'Server=(localdb)\MSSQLLocalDB;Database=Daas;Integrated Security=true;TrustServerCertificate=true'
+      AiGeneration__Provider: GoogleAiStudio
+      GoogleAiStudio__Endpoint: http://127.0.0.1:5281/models
+      GoogleAiStudio__ApiKey: local-test-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/frontend/daas-client/package-lock.json
+
+      - name: Prepare the disposable SQL Server
+        run: |
+          sqllocaldb start MSSQLLocalDB
+          if ($LASTEXITCODE -ne 0) { throw 'Could not start LocalDB.' }
+          ./scripts/setup-database.ps1 -Server '(localdb)\MSSQLLocalDB'
+
+      - name: Build the React client
+        working-directory: src/frontend/daas-client
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+
+      - name: Install the browser test driver
+        run: npm install --prefix tests/integration --no-save --package-lock=false playwright-core@1.56.1
+
+      - name: Test the published API and React client together
+        run: |
+          $publish = Join-Path $env:RUNNER_TEMP 'daas-integration'
+          dotnet publish src/servers/Web/Daas.Api --configuration Release --output $publish
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item src/frontend/daas-client/dist/* "$publish/wwwroot" -Recurse -Force
+          $env:JsonStorage__RootPath = Join-Path $env:RUNNER_TEMP 'daas-json'
+          $api = Start-Process dotnet -WorkingDirectory $publish -WindowStyle Hidden -PassThru -ArgumentList 'Daas.Api.dll','--urls',$env:DAAS_TEST_URL
+          try {
+            curl.exe --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 --output NUL "$env:DAAS_TEST_URL/index.html"
+            if ($LASTEXITCODE -ne 0) { throw 'The test application did not start.' }
+            node --test tests/integration/nested-schema.test.mjs
+            if ($LASTEXITCODE -ne 0) { throw 'Nested workflow tests failed.' }
+          } finally {
+            if (!$api.HasExited) { $api.Kill() }
+          }
+
   build:
     name: Build and publish Docker image
-    needs: test
+    needs: [test, nested-workflow]
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.ref == 'refs/heads/main' ||
