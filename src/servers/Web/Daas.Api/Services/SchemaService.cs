@@ -29,11 +29,8 @@ public class SchemaService
     public async Task<Guid> CreateSchemaAsync(Schema schema, CancellationToken cancellationToken = default)
     {
         schema.Id = Guid.NewGuid();
-        for (var index = 0; index < schema.Fields.Count; index++)
-        {
-            schema.Fields[index].Id = index + 1;
-            schema.Fields[index].SchemaId = schema.Id;
-        }
+        var fieldId = 0;
+        AssignFieldIds(schema.Fields, schema.Id, ref fieldId);
         var storageKey = Guid.NewGuid();
         var document = JsonSerializer.SerializeToNode(schema)
             ?? throw new InvalidDataException("Schema could not be represented as JSON.");
@@ -53,6 +50,17 @@ public class SchemaService
         {
             await _storage.DeleteSchemaAsync(storageKey, CancellationToken.None);
             throw;
+        }
+    }
+
+    private static void AssignFieldIds(List<FieldDefinition> fields, Guid schemaId, ref int fieldId)
+    {
+        foreach (var field in fields)
+        {
+            field.Id = ++fieldId;
+            field.SchemaId = schemaId;
+            if (field.Fields is not null)
+                AssignFieldIds(field.Fields, schemaId, ref fieldId);
         }
     }
 

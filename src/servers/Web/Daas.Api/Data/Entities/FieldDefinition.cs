@@ -9,6 +9,9 @@ public class FieldDefinition
 
     public FieldTypes FieldType { get; set; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<FieldDefinition>? Fields { get; set; }
+
     public Guid SchemaId { get; set; }
 
     [JsonIgnore]
