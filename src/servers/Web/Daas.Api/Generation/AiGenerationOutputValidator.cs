@@ -17,16 +17,8 @@ internal static class AiGenerationOutputValidator
             var records = new List<object>(count);
             foreach (var item in root.EnumerateArray())
             {
-                if (item.ValueKind != JsonValueKind.Object) return null;
-                var values = new Dictionary<string, object>(StringComparer.Ordinal);
-                foreach (var property in item.EnumerateObject())
-                {
-                    if (!expectedFields.TryGetValue(property.Name, out var field) || values.ContainsKey(property.Name) || !MatchesType(property.Value, field.FieldType))
-                        return null;
-                    values.Add(property.Name, property.Value.Clone());
-                }
-
-                if (values.Count != expectedFields.Count) return null;
+                var values = ReadObject(item, expectedFields);
+                if (values is null) return null;
                 records.Add(values);
             }
 
@@ -40,6 +32,30 @@ internal static class AiGenerationOutputValidator
         {
             return null;
         }
+    }
+
+    private static Dictionary<string, object>? ReadObject(JsonElement item, Dictionary<string, FieldDefinition> fields)
+    {
+        if (item.ValueKind != JsonValueKind.Object) return null;
+        var values = new Dictionary<string, object>(StringComparer.Ordinal);
+        foreach (var property in item.EnumerateObject())
+        {
+            if (!fields.TryGetValue(property.Name, out var field) || values.ContainsKey(property.Name))
+                return null;
+            if (field.FieldType == FieldTypes.OBJECT)
+            {
+                var children = field.Fields!.ToDictionary(child => child.FieldName, StringComparer.Ordinal);
+                var nested = ReadObject(property.Value, children);
+                if (nested is null) return null;
+                values.Add(property.Name, nested);
+            }
+            else
+            {
+                if (!MatchesType(property.Value, field.FieldType)) return null;
+                values.Add(property.Name, property.Value.Clone());
+            }
+        }
+        return values.Count == fields.Count ? values : null;
     }
 
     private static bool MatchesType(JsonElement value, FieldTypes type) => type switch

@@ -7,7 +7,16 @@ internal static class AiGenerationPrompt
 {
     public static string Build(Schema schema, int count)
     {
-        var fields = string.Join(", ", schema.Fields.Select(field => $"{JsonSerializer.Serialize(field.FieldName)}: {field.FieldType}"));
-        return $"Return exactly {count} realistic JSON objects as an array. Each object must contain exactly these fields with values matching their types: {{{fields}}}. Return JSON only.";
+        return $"Return exactly {count} realistic JSON objects as an array. Each object must contain exactly these fields with values matching their types: {DescribeObject(schema.Fields)}. Return JSON only.";
+    }
+
+    private static string DescribeObject(List<FieldDefinition> fields)
+    {
+        var members = fields.Select(field =>
+        {
+            var type = field.FieldType == FieldTypes.OBJECT ? DescribeObject(field.Fields!) : field.FieldType.ToString();
+            return $"{JsonSerializer.Serialize(field.FieldName)}: {type}";
+        });
+        return "{" + string.Join(", ", members) + "}";
     }
 }

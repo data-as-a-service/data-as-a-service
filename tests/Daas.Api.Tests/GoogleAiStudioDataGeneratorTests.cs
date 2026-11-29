@@ -79,6 +79,44 @@ public sealed class GoogleAiStudioDataGeneratorTests
         Assert.Null(await generator.TryGenerateAsync(TestSchema(), 1, CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData("""[{"customer":{"address":{"city":"Hyderabad"}}}]""", true)]
+    [InlineData("""[{"customer":{"address":"Hyderabad"}}]""", false)]
+    [InlineData("""[{"customer":{"address":{"city":12}}}]""", false)]
+    [InlineData("""[{"customer":{"address":{}}}]""", false)]
+    [InlineData("""[{"customer":{"address":{"city":"A","pin":1}}}]""", false)]
+    [InlineData("""[{"customer":{"address":{"city":"A","city":"B"}}}]""", false)]
+    [InlineData("""[{"customer":{"address":[{"city":"A"}]}}]""", false)]
+    public async Task DescribesAndValidatesNestedGoogleOutput(string payload, bool valid)
+    {
+        var schema = new Schema { Fields = [
+            new() { FieldName = "customer", FieldType = FieldTypes.OBJECT, Fields = [
+                new() { FieldName = "address", FieldType = FieldTypes.OBJECT, Fields = [
+                    new() { FieldName = "city", FieldType = FieldTypes.STRING }
+                ]}
+            ]}
+        ] };
+        using var client = new HttpClient(new StubHandler(request =>
+        {
+            using var body = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            var items = body.RootElement.GetProperty("generationConfig").GetProperty("responseJsonSchema").GetProperty("items");
+            var address = items.GetProperty("properties").GetProperty("customer").GetProperty("properties").GetProperty("address");
+            Assert.Equal("object", address.GetProperty("type").GetString());
+            Assert.Equal("city", address.GetProperty("required")[0].GetString());
+            Assert.False(address.GetProperty("additionalProperties").GetBoolean());
+            Assert.Equal("string", address.GetProperty("properties").GetProperty("city").GetProperty("type").GetString());
+            var envelope = new { candidates = new[] { new { content = new { parts = new[] { new { text = payload } } } } } };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = System.Net.Http.Json.JsonContent.Create(envelope) };
+        }));
+
+        var result = await CreateGenerator(client, "test-key").TryGenerateAsync(schema, 1, CancellationToken.None);
+        if (valid)
+            Assert.Equal("Hyderabad", JsonSerializer.SerializeToElement(result)[0].GetProperty("customer")
+                .GetProperty("address").GetProperty("city").GetString());
+        else
+            Assert.Null(result);
+    }
+
     private static GoogleAiStudioDataGenerator CreateGenerator(HttpClient client, string? apiKey)
     {
         var values = new Dictionary<string, string?>
