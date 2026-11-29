@@ -191,16 +191,21 @@ public class SchemaService
     {
         var result = new List<object>();
         for (var i = 0; i < howmany; i++)
-        {
-            var row = new ExpandoObject() as IDictionary<string, object>;
-            foreach (var field in schema.Fields)
-            {
-                var value = _factory.Get(field.FieldType).Generator();
-                row.Add(field.FieldName, value);
-            }
-            result.Add(row);
-        }
+            result.Add(GenerateObject(schema.Fields));
         return result;
+    }
+
+    private IDictionary<string, object?> GenerateObject(List<FieldDefinition> fields)
+    {
+        IDictionary<string, object?> row = new ExpandoObject();
+        foreach (var field in fields)
+        {
+            var value = field.FieldType == FieldTypes.OBJECT
+                ? GenerateObject(field.Fields!)
+                : _factory.Get(field.FieldType).Generator();
+            row.Add(field.FieldName, value);
+        }
+        return row;
     }
 
     public async Task<List<object>?> GenerateDataForLinkAsync(Guid id, int howmany, int generationMode, CancellationToken cancellationToken)
