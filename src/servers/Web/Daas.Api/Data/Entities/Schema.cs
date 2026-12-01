@@ -16,10 +16,14 @@ public class Schema : IValidatableObject
     public List<FieldDefinition> Fields { get; set; }
         = new();
 
-    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
-        ValidateFields(Fields, "fields", 0);
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        // Flat schemas historically accept named legacy types even without a scalar generator.
+        var containsObjects = Fields?.Any(field => field?.FieldType == FieldTypes.OBJECT) == true;
+        return ValidateFields(Fields, "fields", 0, containsObjects);
+    }
 
-    private static IEnumerable<ValidationResult> ValidateFields(List<FieldDefinition>? fields, string path, int depth)
+    private static IEnumerable<ValidationResult> ValidateFields(List<FieldDefinition>? fields, string path, int depth, bool containsObjects)
     {
         if (fields is null)
         {
@@ -44,7 +48,7 @@ public class Schema : IValidatableObject
             {
                 if (field.Fields is not null)
                     yield return new ValidationResult("Only object fields can contain child fields.", [fieldPath]);
-                if (!Enum.IsDefined(field.FieldType) || (depth > 0 && field.FieldType > FieldTypes.DOUBLE))
+                if (!Enum.IsDefined(field.FieldType) || (containsObjects && field.FieldType > FieldTypes.DOUBLE))
                     yield return new ValidationResult("Unsupported field type.", [fieldPath]);
                 continue;
             }
@@ -54,7 +58,7 @@ public class Schema : IValidatableObject
             else if (field.Fields is not { Count: > 0 })
                 yield return new ValidationResult("Add at least one field to the object.", [fieldPath]);
             else
-                foreach (var error in ValidateFields(field.Fields, $"{fieldPath}.fields", depth + 1))
+                foreach (var error in ValidateFields(field.Fields, $"{fieldPath}.fields", depth + 1, containsObjects))
                     yield return error;
         }
     }

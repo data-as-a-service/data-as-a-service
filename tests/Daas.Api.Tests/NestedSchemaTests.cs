@@ -41,6 +41,15 @@ public class NestedSchemaTests
     }
 
     [Fact]
+    public void EveryLeafInANestedSchemaMustHaveARandomGenerator()
+    {
+        var legacy = new FieldDefinition { FieldName = "legacy", FieldType = FieldTypes.DECIMAL };
+        Assert.Empty(Errors(legacy));
+        Assert.NotEmpty(Errors(legacy, Object("customer", Scalar("city"))));
+        Assert.NotEmpty(Errors(Object("customer", legacy)));
+    }
+
+    [Fact]
     public void AcceptsEightNestedObjectsAndRejectsTheNinth()
     {
         var field = Scalar("city");
