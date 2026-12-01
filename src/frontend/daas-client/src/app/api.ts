@@ -2,6 +2,7 @@ export type SchemaField = {
   id?: number;
   fieldName: string;
   fieldType: number;
+  fields?: SchemaField[];
   schemaId?: string;
 };
 
@@ -13,7 +14,7 @@ export type Schema = {
 
 export type NewSchema = {
   name: string;
-  fields: Pick<SchemaField, 'fieldName' | 'fieldType'>[];
+  fields: SchemaField[];
 };
 
 export type ApiLink = {

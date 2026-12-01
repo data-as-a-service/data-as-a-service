@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Daas.Api.Services;
+using Daas.Domain.Entities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -37,6 +38,30 @@ public sealed class JsonFileStorageServiceTests : IDisposable
 
         Assert.NotNull(actual);
         Assert.Equal(expected.ToJsonString(), actual.ToJsonString());
+    }
+
+    [Fact]
+    public async Task RestoresTypedObjectFieldsFromTheSavedSchemaFile()
+    {
+        var storage = CreateStorage();
+        var key = Guid.NewGuid();
+        var schema = new Schema { Name = "Customer", Fields = [
+            new() { FieldName = "profile", FieldType = FieldTypes.OBJECT, Fields = [
+                new() { FieldName = "address", FieldType = FieldTypes.OBJECT, Fields = [
+                    new() { FieldName = "city", FieldType = FieldTypes.STRING }
+                ]}
+            ]}
+        ] };
+        await storage.SaveSchemaAsync(key, JsonSerializer.SerializeToNode(schema)!);
+
+        var document = await CreateStorage().LoadSchemaAsync(key);
+        var restored = document!.Deserialize<Schema>()!;
+        var profile = Assert.Single(restored.Fields);
+        var address = Assert.Single(profile.Fields!);
+        var city = Assert.Single(address.Fields!);
+        Assert.Equal(("profile", FieldTypes.OBJECT), (profile.FieldName, profile.FieldType));
+        Assert.Equal(("address", FieldTypes.OBJECT), (address.FieldName, address.FieldType));
+        Assert.Equal(("city", FieldTypes.STRING), (city.FieldName, city.FieldType));
     }
 
     [Fact]

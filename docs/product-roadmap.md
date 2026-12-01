@@ -1,8 +1,8 @@
 # DaaS Product Assessment and Roadmap
 
-Date: 2026-10-10
+Date: 2026-11-29
 
-This document records the current product baseline and release plan. V1's core workflow is schema creation → API-link creation → external GET returning generated JSON. The React MVP, public API-link workflow, and repeatable database setup are implemented. The immediate focus is verifying and releasing that core workflow. Authentication/authorization and nested JSON are future product areas; access control remains the final planned feature phase as requested.
+This document records the current product baseline and release plan. V1's core workflow is schema creation → API-link creation → external GET returning generated JSON. The React MVP, public API-link workflow, and repeatable database setup are implemented. The immediate focus is verifying and releasing that core workflow. Schemas support inline nested objects. Access control remains the final planned feature phase.
 
 ## Current implementation
 
@@ -12,7 +12,7 @@ The API currently exposes:
 
 | Method and route | Behavior |
 | --- | --- |
-| `POST /api/schema` | Creates a schema and its flat field definitions, returning its ID |
+| `POST /api/schema` | Creates a schema and its field definitions, returning its ID |
 | `GET /api/schema` | Lists schemas and their fields |
 | `GET /api/schema/{id}` | Gets a schema and its fields, or returns 404 |
 | `DELETE /api/schema/{id}` | Deletes a schema and cascaded fields, or returns 404 |
@@ -27,7 +27,7 @@ The API currently exposes:
 
 The database uses `dbo.Schemas`, `dbo.FieldDefinitions`, and `dbo.ApiLinks`; schema-owned fields and links cascade-delete. `scripts/initialize-database.sql` creates the base schema; numbered scripts in `scripts/database-updates` add later schema changes and record applied IDs in `dbo.SchemaMigrations`. `scripts/setup-database.ps1` runs both steps for fresh or existing databases. The API does not apply DDL automatically at startup. In production, Azure SQL schema updates must be deployed separately from the Render API and Cloudflare frontend; a successful application deploy does not update the database.
 
-The React client supports schema management, data preview, and API-link management. Swagger is enabled. There is no authentication/authorization. Storage tests cover local JSON read/write behavior; SQL-backed integration tests still need a SQL Server target. JSON import and nested schema generation are not implemented.
+The React client supports schema management, data preview, and API-link management. Swagger is enabled. There is no authentication/authorization. The nested workflow CI job exercises schema creation, retrieval, preview generation, and public-link datasets against a disposable SQL Server. JSON import is deferred.
 
 ## Reusable foundation
 
@@ -43,7 +43,7 @@ The existing generator uses an unseeded random source. API-link data is now gene
 
 ### Shipped MVP
 
-The React schema workflow and public API links are implemented. Schemas remain flat, generated values use the existing Factory, API links are public bearer URLs, and record counts are bounded. API links serve persisted JSON snapshots and support explicit regeneration. Focus now on SQL-backed verification and deployment readiness before expanding product scope.
+The React schema workflow and public API links are implemented. Schemas can contain nested objects, scalar values use the existing factory, API links are public bearer URLs, and record counts are bounded. API links serve persisted JSON snapshots and support explicit regeneration. Focus now on SQL-backed verification and deployment readiness before expanding product scope.
 
 ### API links: MVP decisions
 
@@ -51,7 +51,7 @@ The first API-link release treats the existing `Schema` as the user's data defin
 
 Links are public bearer URLs using a high-entropy key. Store a hash of the key and show the full URL only when a link is created or rotated. Because the plaintext key cannot be recovered, asking for a lost URL explicitly rotates the key and invalidates old copies. Links can be revoked and rotated, do not expire by default, and multiple links may reference the same schema. Deleting a schema deletes its links.
 
-`GET /api/v1/data/{publicKey}` returns the saved dataset for the active link and requested count. A cache miss or schema-version refresh generates with the existing random generator and persists the result. A bounded count override uses a separate saved dataset. Explicit regeneration creates a new version and can opt into AI generation; expired datasets regenerate randomly on demand. The MVP has no deterministic seed, delay simulation, arbitrary response statuses, custom headers, query-driven generation, or per-request usage log. A public route needs basic rate limiting. Nested generation remains separate future work.
+`GET /api/v1/data/{publicKey}` returns the saved dataset for the active link and requested count. A cache miss or schema-version refresh generates with the existing random generator and persists the result. A bounded count override uses a separate saved dataset. Explicit regeneration creates a new version and can opt into AI generation; expired datasets regenerate randomly on demand. The MVP has no deterministic seed, delay simulation, arbitrary response statuses, custom headers, query-driven generation, or per-request usage log. A public route needs basic rate limiting.
 
 ### JSON document storage
 
@@ -63,11 +63,13 @@ These are the product defaults for initial implementation. If product use shows 
 
 ### Nested JSON
 
-Define accepted JSON shapes and validation rules first. Nested objects and arrays require a recursive schema representation, persistence for nested nodes or an equivalent serialized schema format, and generators that preserve the structure. This is a deliberate extension of the current flat `FieldDefinition` model and will require database changes.
+An object field has type `20` and an ordered `fields` list containing at least one child. Up to eight object levels may surround a scalar. Names are case-sensitive and unique among siblings. The same name may appear under different parents. Arrays and references to other saved schemas are deferred.
+
+The complete definition travels in the schema request and response and is stored in the existing JSON document. SQL metadata and existing flat documents use the same format as before. The built-in generator creates each object recursively and uses the scalar factory for its leaves. AI regeneration describes and validates the same shape at every level.
 
 ### Optional AI generation providers
 
-Random generation remains available independently. Users opt into AI only when explicitly regenerating a dataset; public GET requests never trigger a hosted-model call. The API owns provider selection through server configuration and calls a small provider interface from its existing service. Google AI Studio is the configured hosted option; Ollama remains an alternative for local/private hosting. Keep API keys in backend secrets, configure request timeouts, validate the flat-schema output, and fall back to the existing random generator on provider failures. AI datasets persist like other generated datasets. Review provider pricing, quotas, and data terms before enabling paid or production use.
+Random generation remains available independently. Users opt into AI only when explicitly regenerating a dataset; public GET requests never trigger a hosted-model call. The API owns provider selection through server configuration and calls a small provider interface from its existing service. Google AI Studio is the configured hosted option; Ollama remains an alternative for local/private hosting. Keep API keys in backend secrets, configure request timeouts, validate the generated fields at every level, and fall back to the existing random generator on provider failures. AI datasets persist like other generated datasets. Review provider pricing, quotas, and data terms before enabling paid or production use.
 
 ### Production database deployment
 
@@ -82,19 +84,19 @@ The durable target is a CI/CD migration step or Render pre-deploy command using 
 1. **Release the V1 core workflow.** Verify schema creation, public link creation/copying, and external GET generation end to end. Smoke-test a fresh database and an existing database using `scripts/setup-database.ps1`. Establish a production migration step for Azure SQL before treating Render API deploys as repeatable. The deployment owner handles hosting/container work; share the database setup, runtime connection string, public URL/proxy, and rate-limit details with them.
 2. **Add focused automated tests.** Cover schema CRUD and generated output, link creation/key secrecy/rotation/revocation/expiry/count limits, and migration rerun behavior. Use a real SQL Server integration target for persistence checks when available; keep unit tests independent of SQL Server.
 3. **Improve the core based on first-release feedback.** Prioritize data quality, schema/field validation, useful errors, and operational issues that block customers from completing the core workflow. Keep scope tied to observed usage.
-4. **Add nested JSON as an optional product extension.** Define supported object/array shapes, validation, migration, and generation behavior. The JSON storage boundary already accepts nested JSON documents, but current APIs and generators remain flat.
+4. **Evaluate array fields separately.** Define element types and generated lengths when a concrete array use case arises.
 5. **Improve data generation based on usage.** Add repeatable seeds or additional AI providers only for concrete user needs. Keep random generation working independently of AI providers.
 6. **Add authentication and authorization (last planned feature phase).** When flagged, decide user versus project ownership, protect schema and link-management routes, and keep public bearer URLs available for consumers.
 
 ## Explicitly defer
 
-Defer ONNX Runtime optimization, a standalone generation microservice, account/project ownership and access control (planned as the last feature phase), link expiry by default, deterministic/seeded responses, configurable delays/status/headers, query-driven generation, detailed usage logs, and a larger architectural split. These are optional extensions, not prerequisites for the flat-schema V1 core. Revisit based on concrete usage and deployment needs. Do not introduce CQRS/MediatR, event sourcing, Clean/Onion Architecture, or unnecessary repository abstractions.
+Defer ONNX Runtime optimization, a standalone generation microservice, account/project ownership and access control (planned as the last feature phase), link expiry by default, deterministic/seeded responses, configurable delays/status/headers, query-driven generation, detailed usage logs, and a larger architectural split. These are optional extensions, not prerequisites for the V1 core. Revisit based on concrete usage and deployment needs. Do not introduce CQRS/MediatR, event sourcing, Clean/Onion Architecture, or unnecessary repository abstractions.
 
 ## Dependencies and database evolution
 
 The API depends on ASP.NET Core, Dapper, Microsoft.Data.SqlClient, SQL Server, and the built-in JSON/file APIs. The React client uses Vite and npm. Tests use xUnit. AI providers use the built-in HTTP client factory; provider configuration and credentials stay in the API host.
 
-`dbo.ApiLinks` stores independent link keys and lifecycle. `dbo.Datasets` stores API-link, schema-version, dataset-version, and file-key metadata. Ordered SQL updates are applied with the explicit setup script and recorded in `dbo.SchemaMigrations`. Do not add user/project or usage-log tables until those capabilities are selected. Nested schemas will need a versioned tree/model and API validation, but can use the existing JSON file storage.
+`dbo.ApiLinks` stores independent link keys and lifecycle. `dbo.Datasets` stores API-link, schema-version, dataset-version, and file-key metadata. Ordered SQL updates are applied with the explicit setup script and recorded in `dbo.SchemaMigrations`. Do not add user/project or usage-log tables until those capabilities are selected. Nested fields are stored in the schema document under the existing storage key.
 
 ## Approval boundary
 

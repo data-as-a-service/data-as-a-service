@@ -4,7 +4,7 @@ import { Dialog } from '../../shared/Dialog';
 import { Icon } from '../../shared/Icon';
 import { ErrorState, LoadingState } from '../../shared/States';
 import { CreateSchemaForm } from './CreateSchemaForm';
-import { fieldTypeName } from './schemaFieldTypes';
+import { SchemaFields } from './SchemaFields';
 
 export function SchemaListPage() {
   const [schemas, setSchemas] = useState<Schema[]>([]);
@@ -55,7 +55,7 @@ export function SchemaListPage() {
             if (window.matchMedia('(max-width: 710px)').matches) inspector.current?.focus();
           }}>
             <span className="file-icon"><Icon name="schemas" /></span>
-            <span><strong>{schema.name}</strong><small>{schema.fields.length} {schema.fields.length === 1 ? 'field' : 'fields'}</small></span>
+            <span><strong>{schema.name}</strong><small>{schema.fields.length} top-level {schema.fields.length === 1 ? 'field' : 'fields'}</small></span>
             <Icon name="arrow" />
           </button></li>)}
         </ul> : <div className="blank"><Icon name="schemas" /><h3>{error ? 'Library unavailable' : query ? 'No matching schemas' : 'Create your first schema'}</h3>
@@ -65,10 +65,10 @@ export function SchemaListPage() {
       </section>
       <section className="inspector" ref={inspector} tabIndex={-1} aria-label="Schema details">
         <header><span><Icon name="generate" />Field inspector</span><span className="format-tag">SCHEMA</span></header>
-        {selected && !loading ? <><div className="inspect-title"><h2>{selected.name}</h2><span>{selected.fields.length} fields</span></div>
-          <div className="inspect-body"><table><caption className="sr-only">Fields in {selected.name}</caption><thead><tr><th>Field name</th><th>Type</th></tr></thead>
-            <tbody>{selected.fields.map((field, i) => <tr key={field.id ?? i}><td>{field.fieldName}</td><td>{fieldTypeName(field.fieldType)}</td></tr>)}</tbody></table>
-            {selected.fields.length === 0 && <p>This schema has no fields.</p>}</div>
+        {selected && !loading ? <><div className="inspect-title"><h2>{selected.name}</h2><span>{selected.fields.length} top-level {selected.fields.length === 1 ? 'field' : 'fields'}</span></div>
+          <div className="inspect-body">{selected.fields.length
+            ? <SchemaFields fields={selected.fields} schemaName={selected.name} />
+            : <p>This schema has no fields.</p>}</div>
           <div className="inspect-actions">
             <a className="button button-signal" href={'#generate?schema=' + encodeURIComponent(selected.id)}>Generate records <Icon name="arrow" /></a>
             <a className="button invert" href={'#links?schema=' + encodeURIComponent(selected.id)}>API links</a>

@@ -59,12 +59,15 @@ input::placeholder { color: #61736d; font-weight: 400; }
 .form-stack small, .optional, .link-row small { color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.5; }.form-stack small { display: block; margin-top: 4px; }
 .field-editor { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) auto; align-items: end; gap: 8px; }
 .field-editor label { font-size: 12px; }.fields-heading { margin-top: 5px; padding-top: 16px; border-top: 1px solid var(--line); }
+.field-editor-list { display: grid; gap: 12px; min-width: 0; }
+.field-editor-list > .button { justify-self: start; }
+.object-fields { min-inline-size: 0; margin: 10px 0 0; border: 0; border-inline-start: 2px solid var(--line); padding: 4px 0 0 8px; }
+.object-fields legend { max-width: 100%; overflow-wrap: anywhere; padding: 0 4px; color: var(--muted); font: 12px var(--mono); }
 .mode-picker { gap: 7px; }.mode-picker legend { margin-bottom: 8px; }
 .sample-fields { margin-top: -10px; font-size: 13px; color: var(--muted); }
 .sample-fields summary { cursor: pointer; padding-block: 4px; }
-.sample-fields dl { margin: 6px 0 0; }
-.sample-fields dl div { display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line); padding-block: 6px; font: 12px var(--mono); overflow-wrap: anywhere; }
-.sample-fields dd { margin: 0; }
+.sample-fields .schema-fields { width: 100%; margin-top: 6px; border-collapse: collapse; font: 12px var(--mono); text-align: start; }
+.sample-fields :is(th, td) { padding: 6px 4px; border-top: 1px solid var(--line); text-align: start; overflow-wrap: anywhere; }
 .mode-picker label { display: flex; align-items: flex-start; gap: 8px; border: 1px solid var(--line); border-radius: 6px; padding: 12px; cursor: pointer; }.mode-picker label:has(:checked) { background: var(--tint); border-color: var(--accent); }
 .mode-picker input { accent-color: var(--accent); }.mode-picker small { margin-top: 2px; }
 .output .inspector-empty { min-height: 340px; }.output-tools { padding-block: 12px; border-bottom: 1px solid #395250; }.output-tools button { min-height: 32px; }

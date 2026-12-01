@@ -3,7 +3,7 @@ import { schemaApi } from '../../app/api';
 import { Icon } from '../../shared/Icon';
 import { ErrorState, LoadingState } from '../../shared/States';
 import { useSchemaChoices } from '../schemas/useSchemaChoices';
-import { fieldTypeName } from '../schemas/schemaFieldTypes';
+import { SchemaFields } from '../schemas/SchemaFields';
 
 export function GenerateDataPage({ initialSchemaId }: { initialSchemaId: string }) {
   const choices = useSchemaChoices(initialSchemaId);
@@ -38,8 +38,8 @@ export function GenerateDataPage({ initialSchemaId }: { initialSchemaId: string 
           <form onSubmit={event => void generate(event)} onChange={() => { setRecords(null); setError(''); setCopied(false); }}>
             <fieldset className="form-stack" disabled={generating}>
               <label>Schema<select value={choices.schemaId} onChange={event => choices.setSchemaId(event.target.value)}>{choices.schemas.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-              <details className="sample-fields"><summary>Inspect {selected.fields.length} fields</summary>
-                <dl>{selected.fields.map((field, index) => <div key={field.id ?? index}><dt>{field.fieldName}</dt><dd>{fieldTypeName(field.fieldType)}</dd></div>)}</dl>
+              <details className="sample-fields"><summary>Inspect schema fields</summary>
+                <SchemaFields fields={selected.fields} schemaName={selected.name} />
               </details>
               <label>Record count<input type="number" required min={1} max={1000} value={count} onChange={event => setCount(event.target.value)} /><small>1 to 1,000 records per sample.</small></label>
               <fieldset className="mode-picker"><legend>Generation mode</legend>

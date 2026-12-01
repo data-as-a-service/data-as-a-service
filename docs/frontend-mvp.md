@@ -8,7 +8,7 @@ Build a small React application around the backend's existing schema and data-ge
 
 The current client has three primary areas:
 
-- **Schemas**: list schemas, create a schema with flat fields, inspect its details, and delete it.
+- **Schemas**: list schemas, create a schema with scalar and nested object fields, inspect its details, and delete it.
 - **Generate data**: select a saved schema and record count, request generated records, and inspect or copy the JSON response.
 - **API links**: select a schema, create a public GET link, set its default record count and optional expiry, then rotate or revoke the link.
 
@@ -30,7 +30,7 @@ Schema creation and details can be views or dialogs within the Schemas area. The
 | `POST /api/schema/{id}/links/{linkId}/rotate` | Replace the bearer key and return a new URL |
 | `GET /api/v1/data/{publicKey}` | Generate the configured record count; optional bounded `count` override |
 
-The API uses numeric `FieldTypes` values in create requests. The supported values are explicitly numbered to preserve existing stored schemas and match the existing generator factory: `INT`, `FLOAT`, `BOOLEAN`, `STRING`, `CHAR`, `GUID`, `DATE`, and `DOUBLE`. The frontend offers these eight types. Other schema enum values remain unsupported and generation requests for them return `400 Bad Request`. Keep these numeric assignments stable; changing persisted meanings requires a database migration.
+The API uses stable numeric field types. Values 0–7 correspond respectively to `INT`, `FLOAT`, `BOOLEAN`, `STRING`, `CHAR`, `GUID`, `DATE`, and `DOUBLE`. The editor also offers `OBJECT` (20). Objects carry their child definitions in a `fields` list. A scalar carries only its name and type in a create request.
 
 ## Page behavior
 
@@ -52,12 +52,12 @@ The API uses numeric `FieldTypes` values in create requests. The supported value
 - Loads schemas and their active/revoked/expired links.
 - Creates a bearer URL and supports copying it when created or rotated. A lost URL must be rotated because only a hash is stored.
 - Supports adjusting record count and expiry, rotating, and revoking links.
-- Public link requests are rate limited by client IP and return random flat-schema records.
+- Public link requests are rate limited by client IP and return persisted records with the shape of the selected schema.
 
 ## Deferred areas
 
 - **Dashboard**: no metrics or activity endpoints exist.
-- **JSON/schema tree management**: the API stores flat fields and has no JSON Schema import/export or nested-field support.
+- JSON Schema import/export and array fields are deferred. The editor supports inline object fields.
 - **Settings**: there are no user or application configuration endpoints. The API base URL is a deployment/developer configuration concern for the MVP.
 
 These areas require separate product decisions and, where necessary, backend support before they should become frontend pages.

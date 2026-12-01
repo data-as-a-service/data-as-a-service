@@ -27,5 +27,6 @@ public enum FieldTypes
     LONGLONG = 16,
     ULONG = 17,
     SBYTE = 18,
-    BINARY = 19
+    BINARY = 19,
+    OBJECT = 20
 }
