@@ -1,4 +1,5 @@
 import type { SchemaField } from '../../app/api';
+import { Icon } from '../../shared/Icon';
 import { GENERATABLE_FIELD_TYPES, MAX_OBJECT_DEPTH, OBJECT_TYPE } from './schemaFieldTypes';
 
 export type DraftField = {
@@ -45,10 +46,10 @@ export function SchemaFieldEditor({ fields, onChange, depth = 0, path = '' }: Pr
       const position = path ? `${path}.${index + 1}` : String(index + 1);
       return <div key={field.key}>
         <div className="field-editor">
-          <input className="text-input" aria-label={`Field ${position} name`} value={field.fieldName}
+          <label>Name<input aria-label={`Field ${position} name`} value={field.fieldName}
             onChange={event => update(field.key, { fieldName: event.target.value })}
-            placeholder="Field name" maxLength={120} required />
-          <select className="select-input" aria-label={`Field ${position} type`} value={field.fieldType}
+            placeholder="e.g. customerId" maxLength={120} required /></label>
+          <label>Type<select aria-label={`Field ${position} type`} value={field.fieldType}
             onChange={event => {
               const fieldType = Number(event.target.value);
               const children = fieldType === OBJECT_TYPE && !field.fields ? [blankField()] : field.fields;
@@ -56,9 +57,9 @@ export function SchemaFieldEditor({ fields, onChange, depth = 0, path = '' }: Pr
             }}>
             {GENERATABLE_FIELD_TYPES.map(type => <option key={type.value} value={type.value}
               disabled={type.value === OBJECT_TYPE && depth >= MAX_OBJECT_DEPTH}>{type.label}</option>)}
-          </select>
-          <button type="button" className="icon-button remove-field" aria-label={`Remove field ${position}`}
-            disabled={fields.length === 1} onClick={() => onChange(fields.filter(item => item.key !== field.key))}>×</button>
+          </select></label>
+          <button type="button" className="icon-button" aria-label={`Remove field ${position}`}
+            disabled={fields.length === 1} onClick={() => onChange(fields.filter(item => item.key !== field.key))}><Icon name="close" /></button>
         </div>
         {field.fieldType === OBJECT_TYPE && <fieldset className="object-fields">
           <legend>{field.fieldName.trim() || `Object ${position}`}</legend>
@@ -67,8 +68,8 @@ export function SchemaFieldEditor({ fields, onChange, depth = 0, path = '' }: Pr
         </fieldset>}
       </div>;
     })}
-    <button type="button" className="add-field" onClick={() => onChange([...fields, blankField()])}>
-      <span aria-hidden="true">+</span> {depth ? 'Add child field' : 'Add field'}
+    <button type="button" className="button button-quiet" onClick={() => onChange([...fields, blankField()])}>
+      <Icon name="plus" />{depth ? 'Add child field' : 'Add field'}
     </button>
   </div>;
 }

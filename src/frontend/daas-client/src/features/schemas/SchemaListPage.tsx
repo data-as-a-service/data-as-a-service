@@ -1,17 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { schemaApi, type Schema } from '../../app/api';
-import { EmptyState, ErrorState, LoadingState } from '../../shared/States';
+import { Dialog } from '../../shared/Dialog';
+import { Icon } from '../../shared/Icon';
+import { ErrorState, LoadingState } from '../../shared/States';
 import { CreateSchemaForm } from './CreateSchemaForm';
 import { SchemaFields } from './SchemaFields';
 
-type Props = { onGenerate: (id: string) => void };
-
-export function SchemaListPage({ onGenerate }: Props) {
+export function SchemaListPage() {
   const [schemas, setSchemas] = useState<Schema[]>([]);
+  const [selectedId, setSelectedId] = useState('');
+  const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [selected, setSelected] = useState<Schema | null>(null);
-  const [deleting, setDeleting] = useState('');
+  const [notice, setNotice] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const inspector = useRef<HTMLElement>(null);
+  const matches = schemas.filter(schema => schema.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const selected = matches.find(schema => schema.id === selectedId) ?? matches[0];
 
   async function refresh() {
     setLoading(true);
@@ -20,51 +26,64 @@ export function SchemaListPage({ onGenerate }: Props) {
     catch (err) { setError(err instanceof Error ? err.message : 'Could not load schemas.'); }
     finally { setLoading(false); }
   }
-
   useEffect(() => { void refresh(); }, []);
 
   async function remove(schema: Schema) {
-    if (!window.confirm(`Delete “${schema.name}”? This cannot be undone.`)) return;
-    setDeleting(schema.id);
-    setError('');
+    if (!window.confirm('Delete ' + schema.name + ' and its public API links? This cannot be undone.')) return;
+    setDeleting(true);
     try {
       await schemaApi.remove(schema.id);
-      if (selected?.id === schema.id) setSelected(null);
+      setNotice(schema.name + ' deleted.');
       await refresh();
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not delete schema.'); }
-    finally { setDeleting(''); }
+    finally { setDeleting(false); }
   }
 
   return <>
-    <div className="page-heading">
-      <div><p className="eyebrow">DATA MODELS</p><h1>Schemas</h1><p className="page-description">Define the fields that shape your generated data.</p></div>
-      <span className="count-pill">{schemas.length} {schemas.length === 1 ? 'schema' : 'schemas'}</span>
+    <header className="page-heading"><div><h1>Schema library</h1><p>Define the fields your frontend expects.</p></div>
+      <button className="button button-primary" onClick={() => setCreating(true)}><Icon name="plus" />New schema</button>
+    </header>
+    {notice && <p className="notice success-notice" role="status">{notice}</p>}
+    {error && <ErrorState>{error} <button className="text-action" onClick={() => void refresh()}>Try again</button></ErrorState>}
+    <div className="catalog">
+      <section className="panel library-panel" aria-labelledby="library-heading">
+        <div className="panel-heading"><h2 id="library-heading">Saved schemas</h2>{!loading && !error && <span className="number-tag">{schemas.length}</span>}</div>
+        <label className="search"><Icon name="search" /><input type="search" aria-label="Find a schema" placeholder="Find a schema…" value={query} onChange={event => setQuery(event.target.value)} /></label>
+        {loading ? <LoadingState>Loading schemas…</LoadingState> : matches.length ? <ul className="schema-rows">
+          {matches.map(schema => <li key={schema.id}><button className="schema-row" aria-pressed={schema.id === selected?.id} onClick={() => {
+            setSelectedId(schema.id);
+            if (window.matchMedia('(max-width: 710px)').matches) inspector.current?.focus();
+          }}>
+            <span className="file-icon"><Icon name="schemas" /></span>
+            <span><strong>{schema.name}</strong><small>{schema.fields.length} top-level {schema.fields.length === 1 ? 'field' : 'fields'}</small></span>
+            <Icon name="arrow" />
+          </button></li>)}
+        </ul> : <div className="blank"><Icon name="schemas" /><h3>{error ? 'Library unavailable' : query ? 'No matching schemas' : 'Create your first schema'}</h3>
+          <p>{error ? 'Retry when the API is available.' : query ? 'Try a different schema name.' : 'Start with a name and a field. Your definition will appear here.'}</p>
+          {!error && <button className="text-action" onClick={() => query ? setQuery('') : setCreating(true)}>{query ? 'Clear search' : 'Add a schema'} →</button>}
+        </div>}
+      </section>
+      <section className="inspector" ref={inspector} tabIndex={-1} aria-label="Schema details">
+        <header><span><Icon name="generate" />Field inspector</span><span className="format-tag">SCHEMA</span></header>
+        {selected && !loading ? <><div className="inspect-title"><h2>{selected.name}</h2><span>{selected.fields.length} top-level {selected.fields.length === 1 ? 'field' : 'fields'}</span></div>
+          <div className="inspect-body">{selected.fields.length
+            ? <SchemaFields fields={selected.fields} schemaName={selected.name} />
+            : <p>This schema has no fields.</p>}</div>
+          <div className="inspect-actions">
+            <a className="button button-signal" href={'#generate?schema=' + encodeURIComponent(selected.id)}>Generate records <Icon name="arrow" /></a>
+            <a className="button invert" href={'#links?schema=' + encodeURIComponent(selected.id)}>API links</a>
+            <button className="delete-link" disabled={deleting} onClick={() => void remove(selected)}>Delete</button>
+          </div></> : <div className="inspector-empty"><span aria-hidden="true">{'{ }'}</span><h2>Schema preview</h2><p>Select a saved schema to inspect its field names and types.</p></div>}
+      </section>
     </div>
-
-    <div className="schema-layout">
-      <section className="panel create-panel">
-        <div className="panel-heading"><div><h2>Create a schema</h2><p>Start with a name and add the fields you need.</p></div><span className="step-badge">01</span></div>
-        <CreateSchemaForm onCreated={refresh} />
-      </section>
-
-      <section className="panel list-panel">
-        <div className="panel-heading"><div><h2>Your schemas</h2><p>Browse and generate data from saved definitions.</p></div><button className="icon-button" onClick={() => void refresh()} aria-label="Refresh schemas" title="Refresh">↻</button></div>
-        {error && <ErrorState>{error}</ErrorState>}
-        {loading ? <LoadingState>Loading schemas…</LoadingState> : schemas.length === 0 ? <EmptyState>No schemas yet. Create your first schema to get started.</EmptyState> :
-          <div className="schema-list">{schemas.map(schema => <article className="schema-card" key={schema.id}>
-            <div className="schema-card-main"><div className="schema-icon">{schema.name.slice(0, 1).toUpperCase() || 'S'}</div><div className="schema-meta"><h3>{schema.name}</h3><span>{schema.fields.length} {schema.fields.length === 1 ? 'top-level field' : 'top-level fields'}</span></div></div>
-            <div className="schema-actions"><button className="button button-quiet" onClick={() => setSelected(schema)}>Details</button><button className="button button-primary" onClick={() => onGenerate(schema.id)}>Generate</button><button className="icon-button danger-icon" disabled={deleting === schema.id} onClick={() => void remove(schema)} aria-label={`Delete ${schema.name}`} title="Delete">{deleting === schema.id ? '…' : '×'}</button></div>
-          </article>)}</div>}
-      </section>
-    </div>
-
-    {selected && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelected(null); }}>
-      <section className="modal panel" role="dialog" aria-modal="true" aria-labelledby="schema-details-title">
-        <div className="panel-heading"><div><p className="eyebrow">SCHEMA DETAILS</p><h2 id="schema-details-title">{selected.name}</h2></div><button className="icon-button" onClick={() => setSelected(null)} aria-label="Close details">×</button></div>
-        <p className="id-label">ID <code>{selected.id}</code></p>
-        {selected.fields.length === 0 ? <EmptyState>This schema has no fields.</EmptyState> : <div className="field-table"><SchemaFields fields={selected.fields} /></div>}
-        <div className="modal-actions"><button className="button button-quiet" onClick={() => setSelected(null)}>Close</button><button className="button button-primary" onClick={() => { onGenerate(selected.id); setSelected(null); }}>Generate data</button></div>
-      </section>
-    </div>}
+    <section className="next-tools" aria-label="Schema tools">
+      <a href="#generate"><Icon name="generate" /><div><strong>Data generator</strong><p>Preview and copy a JSON response.</p></div><Icon name="arrow" /></a>
+      <a href="#links"><Icon name="links" /><div><strong>API links</strong><p>Serve a saved dataset from a public URL.</p></div><Icon name="arrow" /></a>
+    </section>
+    {creating && <Dialog title="New schema" onClose={() => setCreating(false)}>
+      <CreateSchemaForm onCreated={async (id, name) => {
+        setCreating(false); setSelectedId(id); setQuery(''); setNotice(name + ' created.'); await refresh();
+      }} />
+    </Dialog>}
   </>;
 }

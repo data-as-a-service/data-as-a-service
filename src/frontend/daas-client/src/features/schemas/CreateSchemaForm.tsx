@@ -3,38 +3,33 @@ import { schemaApi } from '../../app/api';
 import { ErrorState } from '../../shared/States';
 import { blankField, prepareFields, SchemaFieldEditor } from './SchemaFieldEditor';
 
-type Props = { onCreated: () => Promise<void> };
-
-export function CreateSchemaForm({ onCreated }: Props) {
+export function CreateSchemaForm({ onCreated }: { onCreated: (id: string, name: string) => Promise<void> }) {
   const [name, setName] = useState('');
   const [fields, setFields] = useState(() => [blankField()]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const cleanedName = name.trim();
-    if (!cleanedName) {
-      setError('Add a schema name.');
-      return;
+    const schemaName = name.trim();
+    if (!schemaName) {
+      setError('Enter a schema name.'); return;
     }
-    setSaving(true); setError(''); setSuccess('');
+    setSaving(true); setError('');
     try {
-      const result = await schemaApi.create({ name: cleanedName, fields: prepareFields(fields) });
-      setName(''); setFields([blankField()]);
-      setSuccess(`Schema created (${result.id}).`);
-      await onCreated();
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not create schema.'); }
+      const result = await schemaApi.create({ name: schemaName, fields: prepareFields(fields) });
+      await onCreated(result.id, schemaName);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Could not save schema.'); }
     finally { setSaving(false); }
   }
 
-  return <form className="schema-form" onSubmit={event => void submit(event)}>
-    {error && <ErrorState>{error}</ErrorState>}{success && <div className="notice success-notice" role="status">{success}</div>}
-    <label className="input-label" htmlFor="schema-name">Schema name</label>
-    <input id="schema-name" className="text-input" value={name} onChange={event => setName(event.target.value)} placeholder="e.g. Customer profile" maxLength={120} required />
-    <div className="fields-heading"><span className="input-label">Fields</span></div>
-    <SchemaFieldEditor fields={fields} onChange={setFields} />
-    <button className="button button-primary create-submit" disabled={saving}>{saving ? 'Creating…' : 'Create schema'} <span aria-hidden="true">→</span></button>
+  return <form onSubmit={event => void submit(event)}>
+    {error && <ErrorState>{error}</ErrorState>}
+    <fieldset className="form-stack" disabled={saving}>
+      <label>Schema name<input autoFocus value={name} onChange={event => setName(event.target.value)} placeholder="e.g. Customer" maxLength={120} required /></label>
+      <div className="fields-heading"><strong>Field definitions</strong><span>{fields.length}</span></div>
+      <SchemaFieldEditor fields={fields} onChange={setFields} />
+      <button className="button button-primary">{saving ? 'Saving…' : 'Save schema'}</button>
+    </fieldset>
   </form>;
 }

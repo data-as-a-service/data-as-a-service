@@ -1,126 +1,115 @@
 import { useEffect, useState } from 'react';
-import { apiLinkApi, schemaApi, type ApiLink, type ApiLinkWithUrl, type Schema } from '../../app/api';
-import { EmptyState, ErrorState, LoadingState } from '../../shared/States';
+import { apiLinkApi, type ApiLink, type ApiLinkWithUrl } from '../../app/api';
+import { Dialog } from '../../shared/Dialog';
+import { Icon } from '../../shared/Icon';
+import { ErrorState, LoadingState } from '../../shared/States';
+import { useSchemaChoices } from '../schemas/useSchemaChoices';
+import { LinkSettingsForm } from './LinkSettingsForm';
 
-export function ApiLinksPage() {
-  const [schemas, setSchemas] = useState<Schema[]>([]);
-  const [schemaId, setSchemaId] = useState('');
+export function ApiLinksPage({ initialSchemaId }: { initialSchemaId: string }) {
+  const choices = useSchemaChoices(initialSchemaId);
+  return <>
+    <header className="page-heading"><div><h1>API links</h1><p>Publish a saved dataset and manage the URLs that serve it.</p></div></header>
+    {choices.error ? <ErrorState>{choices.error} <button className="text-action" onClick={choices.retry}>Try again</button></ErrorState> :
+      choices.loading ? <LoadingState>Loading schemas…</LoadingState> :
+      !choices.schemaId ? <div className="panel blank"><Icon name="links" /><h2>Create a schema to share data</h2><p>Each public link serves records from one schema.</p><a className="button button-primary" href="#schemas">Open schema library</a></div> :
+      <><label className="schema-picker">Selected schema<select value={choices.schemaId} onChange={event => choices.setSchemaId(event.target.value)}>
+        {choices.schemas.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        <LinkWorkspace key={choices.schemaId} schemaId={choices.schemaId} /></>}
+  </>;
+}
+
+function LinkWorkspace({ schemaId }: { schemaId: string }) {
   const [links, setLinks] = useState<ApiLink[]>([]);
-  const [count, setCount] = useState(10);
-  const [expiry, setExpiry] = useState('');
-  const [lastUrl, setLastUrl] = useState('');
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<ApiLink | null>(null);
+  const [issued, setIssued] = useState<ApiLinkWithUrl | null>(null);
+  const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
-    schemaApi.list().then(items => {
-      setSchemas(items);
-      setSchemaId(items[0]?.id ?? '');
-    }).catch(err => setError(err instanceof Error ? err.message : 'Could not load schemas.'))
-      .finally(() => setLoading(false));
-  }, []);
+    let active = true;
+    setLoading(true); setLoadError('');
+    apiLinkApi.list(schemaId).then(items => { if (active) setLinks(items); })
+      .catch(err => { if (active) setLoadError(err instanceof Error ? err.message : 'Could not load links.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [schemaId, attempt]);
 
-  useEffect(() => {
-    setLastUrl('');
-    if (!schemaId) { setLinks([]); return; }
-    setLoading(true);
-    apiLinkApi.list(schemaId).then(setLinks)
-      .catch(err => setError(err instanceof Error ? err.message : 'Could not load API links.'))
-      .finally(() => setLoading(false));
-  }, [schemaId]);
-
-  async function refresh() {
-    if (schemaId) setLinks(await apiLinkApi.list(schemaId));
-  }
-
-  async function create() {
-    setBusy(true); setError(''); setLastUrl('');
-    try {
-      const created = await apiLinkApi.create(schemaId, count, expiry ? new Date(expiry).toISOString() : null);
-      setLastUrl(created.url); await refresh();
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not create API link.'); }
-    finally { setBusy(false); }
-  }
-
-  async function update(link: ApiLink) {
-    const nextCount = Number(window.prompt('Default records per request (1–1000)', String(link.defaultRecordCount)));
-    if (!Number.isInteger(nextCount) || nextCount < 1 || nextCount > 1000) return;
-    const expiryDate = window.prompt('Expiry date (YYYY-MM-DD; leave blank for no expiry)', link.expiresAt?.slice(0, 10) ?? '');
-    if (expiryDate === null) return;
-    const nextExpiry = expiryDate.trim() ? new Date(`${expiryDate.trim()}T23:59:59Z`) : null;
-    if (nextExpiry && (Number.isNaN(nextExpiry.getTime()) || nextExpiry.getTime() <= Date.now())) {
-      setError('Expiry must be a future date in YYYY-MM-DD format.');
-      return;
-    }
-    setBusy(true); setError('');
-    try { await apiLinkApi.update(schemaId, link.id, nextCount, nextExpiry?.toISOString() ?? null); await refresh(); }
-    catch (err) { setError(err instanceof Error ? err.message : 'Could not update link.'); }
-    finally { setBusy(false); }
-  }
-
-  async function regenerate(link: ApiLink, mode: number) {
+  function showUrl(link: ApiLinkWithUrl) { setIssued(link); setCopied(false); }
+  async function save(count: number, expiry: string | null) {
     setBusy(true); setError(''); setNotice('');
     try {
-      const dataset = await apiLinkApi.regenerate(schemaId, link.id, mode);
-      const generator = mode === 1 ? 'AI mode (configured provider with random fallback)' : 'Random mode';
-      setNotice(`Saved ${dataset.length} records using ${generator}. Public GET requests now return this dataset until it is regenerated or invalidated by a schema change.`);
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not regenerate the saved dataset.'); }
+      if (editing) {
+        await apiLinkApi.update(schemaId, editing.id, count, expiry);
+        setEditing(null); setNotice('Link settings saved.');
+      } else { showUrl(await apiLinkApi.create(schemaId, count, expiry)); }
+      setAttempt(value => value + 1);
+    } finally { setBusy(false); }
+  }
+
+  async function act(link: ApiLink, action: 'rotate' | 'revoke' | 0 | 1) {
+    if (action === 'rotate' && !window.confirm('Replace this URL? Existing copies will stop working.')) return;
+    if (action === 'revoke' && !window.confirm('Revoke this URL? Existing copies will stop working.')) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      if (action === 'rotate') showUrl(await apiLinkApi.rotate(schemaId, link.id));
+      else if (action === 'revoke') {
+        await apiLinkApi.revoke(schemaId, link.id);
+        if (issued?.id === link.id) setIssued(null);
+        setNotice('Public link revoked.');
+      } else {
+        const data = await apiLinkApi.regenerate(schemaId, link.id, action);
+        setNotice('Saved ' + data.length + ' new records for link ' + link.id.slice(0, 8) + '.');
+      }
+      setAttempt(value => value + 1);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Could not change the link.'); }
     finally { setBusy(false); }
   }
 
-  async function rotate(link: ApiLink) {
-    setBusy(true); setError(''); setLastUrl('');
-    try { const result: ApiLinkWithUrl = await apiLinkApi.rotate(schemaId, link.id); setLastUrl(result.url); await refresh(); }
-    catch (err) { setError(err instanceof Error ? err.message : 'Could not rotate link.'); }
-    finally { setBusy(false); }
+  async function copy(url: string) {
+    try { await navigator.clipboard.writeText(url); setCopied(true); }
+    catch { setError('Select the URL and copy it manually. Clipboard access is unavailable.'); }
   }
-
-  async function revoke(link: ApiLink) {
-    if (!window.confirm('Revoke this public link? Existing copies will stop working.')) return;
-    setBusy(true); setError('');
-    try { await apiLinkApi.revoke(schemaId, link.id); await refresh(); }
-    catch (err) { setError(err instanceof Error ? err.message : 'Could not revoke link.'); }
-    finally { setBusy(false); }
-  }
-
-  async function copy(text: string) {
-    try { await navigator.clipboard.writeText(text); }
-    catch { setError('Clipboard access was unavailable. Select and copy the URL manually.'); }
-  }
-
-  if (loading && schemas.length === 0) return <LoadingState>Loading schemas…</LoadingState>;
 
   return <>
-    <div className="page-heading"><div><p className="eyebrow">SHARE YOUR DATA</p><h1>API links</h1><p className="page-description">Create public GET endpoints backed by your schemas.</p></div><span className="count-pill">{links.length} {links.length === 1 ? 'link' : 'links'}</span></div>
-    <div className="link-layout">
-      <section className="panel create-panel">
-        <div className="panel-heading"><div><h2>Create a public link</h2><p>Anyone with the URL can request generated records.</p></div><span className="step-badge">01</span></div>
-        {error && <ErrorState>{error}</ErrorState>}
-        {schemas.length === 0 ? <EmptyState>Create a schema before creating an API link.</EmptyState> : <div className="schema-form">
-          <label className="input-label" htmlFor="link-schema">Schema</label>
-          <select id="link-schema" className="select-input" value={schemaId} onChange={event => setSchemaId(event.target.value)}>{schemas.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-          <label className="input-label link-label" htmlFor="link-count">Default records per request</label>
-          <input id="link-count" className="text-input" type="number" min={1} max={1000} value={count} onChange={event => setCount(Number(event.target.value))} />
-          <label className="input-label link-label" htmlFor="link-expiry">Expires at (optional)</label>
-          <input id="link-expiry" className="text-input" type="datetime-local" value={expiry} onChange={event => setExpiry(event.target.value)} />
-          <p className="helper-text">Choose Random or AI each time you regenerate the saved dataset. Public GET requests return the saved data. AI uses the API operator's configured provider and falls back to Random if unavailable.</p>
-          <p className="helper-text">Maximum: 1,000 records.</p>
-          <button className="button button-primary create-submit" disabled={busy || count < 1 || count > 1000} onClick={() => void create()}>Create API link <span>↗</span></button>
-        </div>}
-        {lastUrl && <div className="link-created"><strong>Copy this URL now</strong><p>The secret is shown only at creation or rotation.</p><code>{lastUrl}</code><button className="button button-quiet" onClick={() => void copy(lastUrl)}>Copy URL</button></div>}
+    {error && <ErrorState>{error}</ErrorState>}
+    {notice && <p className="notice success-notice" role="status">{notice}</p>}
+    {issued && <section className="issued" aria-label="New public URL"><strong role="status">Your public URL is ready</strong>
+      <p>Copy it now. Recovering a lost URL replaces it.</p><div><code>{issued.url}</code>
+        <button className="button button-quiet" onClick={() => void copy(issued.url)}>{copied ? 'Copied' : 'Copy URL'}</button></div></section>}
+    <div className="links-grid">
+      <section className="panel link-registry"><div className="panel-heading"><h2>Published links</h2>{!loading && !loadError && <span className="number-tag">{links.length}</span>}</div>
+        {loadError ? <ErrorState>{loadError} <button className="text-action" onClick={() => setAttempt(value => value + 1)}>Try again</button></ErrorState> :
+          loading ? <LoadingState>Loading links…</LoadingState> : links.length === 0 ?
+            <div className="blank"><Icon name="links" /><h3>No links for this schema</h3><p>Create a link to give your frontend a repeatable JSON response.</p></div> :
+            links.map(link => {
+              const expired = Boolean(link.expiresAt && new Date(link.expiresAt).getTime() <= Date.now());
+              const status = !link.isActive ? 'Revoked' : expired ? 'Expired' : 'Active';
+              return <article key={link.id} className="link-row">
+                <div className="link-identity"><h3>Link <code>{link.id.slice(0, 8)}</code></h3><span className="link-status" data-active={status === 'Active'}>{status}</span></div>
+                <p>{link.defaultRecordCount} records · {link.expiresAt ? 'Expires ' + new Date(link.expiresAt).toLocaleString() : 'No expiry'}</p>
+                <small>Created {new Date(link.createdAt).toLocaleDateString()}</small>
+                {link.isActive && <details><summary>Manage link</summary><div className="link-actions">
+                  {!expired && <><button disabled={busy} onClick={() => void act(link, 0)}>Regenerate random data</button><button disabled={busy} onClick={() => void act(link, 1)}>Regenerate with AI</button></>}
+                  <button disabled={busy} onClick={() => setEditing(link)}>Settings</button>
+                  {!expired && <button disabled={busy} onClick={() => void act(link, 'rotate')}>Rotate URL</button>}
+                  <button className="danger" disabled={busy} onClick={() => void act(link, 'revoke')}>Revoke</button>
+                </div></details>}
+              </article>;
+            })}
       </section>
-      <section className="panel list-panel">
-        <div className="panel-heading"><div><h2>Links for this schema</h2><p>Revoked links can no longer serve data.</p></div></div>
-        {notice && <p className="helper-text" role="status">{notice}</p>}
-        {loading ? <LoadingState>Loading links…</LoadingState> : links.length === 0 ? <EmptyState>No API links for this schema yet.</EmptyState> : <div className="schema-list">{links.map(link => {
-          const expired = Boolean(link.expiresAt && new Date(link.expiresAt).getTime() <= Date.now());
-          return <article className="schema-card" key={link.id}>
-          <div className="schema-meta"><h3>{!link.isActive ? 'Revoked link' : expired ? 'Expired link' : 'Active public link'}</h3><span>{link.defaultRecordCount} records · Generator chosen per regeneration · {link.expiresAt ? `Expires ${new Date(link.expiresAt).toLocaleString()}` : 'No expiry'} · Created {new Date(link.createdAt).toLocaleDateString()}</span></div>
-          <div className="schema-actions">{link.isActive && !expired && <><button className="button button-quiet" disabled={busy} onClick={() => void regenerate(link, 0)}>Regenerate · Random</button><button className="button button-quiet" disabled={busy} onClick={() => void regenerate(link, 1)}>Regenerate · AI</button><button className="button button-quiet" disabled={busy} onClick={() => void update(link)}>Settings</button><button className="button button-quiet" disabled={busy} onClick={() => void rotate(link)}>Rotate</button><button className="button button-quiet" disabled={busy} onClick={() => void revoke(link)}>Revoke</button></>}</div>
-        </article>})}</div>}
+      <section className="panel"><div className="panel-heading"><h2>New public link</h2><Icon name="links" /></div>
+        <p className="panel-intro">Anyone with the URL can request this dataset.</p>
+        <LinkSettingsForm busy={busy || !!editing} onSave={save} />
       </section>
     </div>
+    {editing && <Dialog title="Link settings" onClose={() => { if (!busy) setEditing(null); }}>
+      <LinkSettingsForm link={editing} busy={busy} onSave={save} />
+    </Dialog>}
   </>;
 }
