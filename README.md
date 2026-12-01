@@ -43,7 +43,7 @@ Open <http://localhost:8081/swagger/index.html>. The host port (`8081`) forwards
 
 ## Optional AI generation
 
-API links are created with random generation. Public GET cache misses and schema-version refreshes use the existing random generator; AI calls happen only when an operator explicitly regenerates a dataset and selects AI. The AI provider is selected by the API operator. AI output is validated against the flat schema and falls back to the existing generator on missing configuration, provider errors, timeouts, or invalid output. Generation results are persisted like other API-link datasets, so changing the provider affects datasets only after explicit AI regeneration; it does not rewrite cached responses.
+API links are created with random generation. Public GET cache misses and schema-version refreshes use the existing random generator; AI calls happen only when an operator explicitly regenerates a dataset and selects AI. The AI provider is selected by the API operator. AI output is validated against the schema at every level and falls back to the existing generator on missing configuration, provider errors, timeouts, or invalid output. Generation results are persisted like other API-link datasets, so changing the provider affects datasets only after explicit AI regeneration; it does not rewrite cached responses.
 
 Dataset regeneration is limited to five requests per minute per observed client IP. The management API currently has no authentication, so this limit reduces accidental or abusive model usage but is not a substitute for access control before broader paid production use.
 
@@ -115,3 +115,22 @@ docker compose -f compose.dev.yaml up --build
 ```
 
 Open <http://localhost:5173>. Vite forwards `/api` and `/swagger` to the API container over the private Compose network. The API is also available at <http://127.0.0.1:5247/swagger> for local diagnostics. Stop the stack with Ctrl+C, or run `docker compose -f compose.dev.yaml down` in another terminal. This stack does not change the database schema automatically and does not include Ollama; use `compose.ollama.yaml` separately if needed.
+
+## Nested object fields
+
+In **Schemas**, select **Object** as a field type and add the fields inside it. An object can contain another object. The API accepts the same structure in `POST /api/schema` and returns it from `GET /api/schema/{id}`.
+
+```json
+{
+  "name": "Customer",
+  "fields": [
+    {
+      "fieldName": "address",
+      "fieldType": 20,
+      "fields": [{ "fieldName": "city", "fieldType": 3 }]
+    }
+  ]
+}
+```
+
+This definition produces records shaped like `{"address":{"city":"Hyderabad"}}`. Each object needs at least one child. You can nest up to eight object levels and reuse a field name in different objects. Preview generation, AI regeneration, and public links all use the saved structure.
